@@ -1,86 +1,80 @@
-import json,os,urllib.request
+import json,os,sys,urllib.request
 U=os.environ['MAKEFUN_ENV_URL'];F="abcdefgh"
 def ix(f,r):return r*4+(f-(r&1))//2
-N2I={}
+def sq(i):
+ r=i//4;return F[(i%4)*2+(r&1)]+str(r+1)
+NAMES=[sq(i) for i in range(32)];N2I={n:i for i,n in enumerate(NAMES)}
+NB=[[-1]*4 for _ in range(32)];JL=[[-1]*4 for _ in range(32)]
 for i in range(32):
- r=i//4;N2I[F[i%4*2+(r&1)]+str(r+1)]=i
-L=0xEEEEEEEE;R=0x77777777;M=0xFFFFFFFF;E=0x0F0F0F0F;O=0xF0F0F0F0
-def ul(x):return(((x&L&E)<<3)|((x&O)<<4))&M
-def ur(x):return(((x&E)<<4)|((x&R&O)<<5))&M
-def dl(x):return(x&L&E)>>5|(x&O)>>4
-def dr(x):return(x&E)>>4|(x&R&O)>>3
-ROW=[15<<4*r for r in range(8)];CEN=0x246600;AW=[0,0,4,8,12,16,24,0]
-def st(p):
- q=p.split();b=q[0];c=q[1]=='w';bm=bk=wm=wk=0
+ r=i//4;f=(i%4)*2+(r&1)
+ for d,(df,dr) in enumerate(((-1,-1),(1,-1),(-1,1),(1,1))):
+  f1,r1=f+df,r+dr
+  if 0<=f1<8 and 0<=r1<8:
+   NB[i][d]=ix(f1,r1)
+   f2,r2=f+2*df,r+2*dr
+   if 0<=f2<8 and 0<=r2<8:JL[i][d]=ix(f2,r2)
+DF=((2,3),(0,1));ROW=[15<<(4*r) for r in range(8)]
+W=[0,0,2,4,6,8,12,0];CEN=0x00246600
+def start(p):
+ q=p.split();b=q[0];c=0 if q[1]=='b' else 1
+ bm=bk=wm=wk=0
  for i,ch in enumerate(b):
   if ch=='b':bm|=1<<i
   elif ch=='B':bk|=1<<i
   elif ch=='w':wm|=1<<i
   elif ch=='W':wk|=1<<i
- return bm,bk,wm,wk,c
+ return (bm,bk,wm,wk,c)
 def gen(s):
  bm,bk,wm,wk,c=s
  if c:om,ok,em,ek=wm,wk,bm,bk
  else:om,ok,em,ek=bm,bk,wm,wk
- e=em|ek;oc=bm|bk|wm|wk;o=[];p=om|ok
- if c:dn=(dl,dr);ka=(ul,ur,dl,dr)
- else:dn=(ul,ur);ka=(ul,ur,dl,dr)
- h=0
- for f in dn:
-  a=f(om)&e
-  if a and f(a)&~oc:h=1;break
- if not h:
-  for f in ka:
-   a=f(ok)&e
-   if a and f(a)&~oc:h=1;break
- while h and p:
-  bb=p&-p;i=bb.bit_length()-1;p^=bb;ds=ka if ok&bb else dn
-  z=[(i,oc,e,0)]
-  while z:
-   q,o2,ee,cp=z.pop();an=0
-   for f in ds:
-    j=f(1<<q)&(ee|o2)
-    if not j:continue
-    jb=j&-j
-    if not ee&jb:continue
-    k=f(jb)
-    if not k or o2&k:continue
-    an=1;nc=cp|jb;kk=(k&-k).bit_length()-1
-    if om&bb and (kk>27 if c==0 else kk<4):o.append((i,kk,nc))
-    else:z.append((kk,(o2|1<<kk)&~jb&~(1<<q),ee&~jb,nc))
-   if not an and cp:o.append((i,q,cp))
- if o:return o
+ e=em|ek;occ=bm|bk|wm|wk;out=[];p=om|ok
+ while p:
+  bb=p&-p;i=bb.bit_length()-1;p^=bb
+  ds=(0,1,2,3) if ok&bb else DF[c]
+  st=[(i,occ,e,0)]
+  while st:
+   q,o,ee,cp=st.pop();an=False
+   for d in ds:
+    j=NB[q][d];k=JL[q][d]
+    if j>=0 and k>=0 and (ee>>j)&1 and not (o>>k)&1:
+     an=True;nc=cp|1<<j
+     if om&bb and (k//4==7 if c==0 else k//4==0):out.append((i,k,nc))
+     else:st.append((k,(o|1<<k)&~(1<<j)&~(1<<q),ee&~(1<<j),nc))
+   if not an and cp:out.append((i,q,cp))
+ if out:return out
  p=om|ok
  while p:
   bb=p&-p;i=bb.bit_length()-1;p^=bb
-  for f in (ka if ok&bb else dn):
-   k=f(bb)&~oc
-   if k:o.append((i,k.bit_length()-1,0))
- return o
+  ds=(0,1,2,3) if ok&bb else DF[c]
+  for d in ds:
+   k=NB[i][d]
+   if k>=0 and not (occ>>k)&1:out.append((i,k,0))
+ return out
 def ap(s,m):
- bm,bk,wm,wk,c=s;i,k,cp=m
+ bm,bk,wm,wk,c=s;i,k,cp=m;b=1<<i;z=1<<k
  if c==0:
-  if bm>>i&1:bm^=1<<i;t=0
-  else:bk^=1<<i;t=1
+  if bm&b:bm^=b;t=0
+  else:bk^=b;t=1
   wm&=~cp;wk&=~cp
-  if t==0 and k>27:bk|=1<<k
-  elif t==0:bm|=1<<k
-  else:bk|=1<<k
-  return bm,bk,wm,wk,1
- if wm>>i&1:wm^=1<<i;t=0
- else:wk^=1<<i;t=1
+  if t==0 and k//4==7:bk|=z
+  elif t==0:bm|=z
+  else:bk|=z
+  return(bm,bk,wm,wk,1)
+ if wm&b:wm^=b;t=0
+ else:wk^=b;t=1
  bm&=~cp;bk&=~cp
- if t==0 and k<4:wk|=1<<k
- elif t==0:wm|=1<<k
- else:wk|=1<<k
- return bm,bk,wm,wk,0
+ if t==0 and k//4==0:wk|=z
+ elif t==0:wm|=z
+ else:wk|=z
+ return(bm,bk,wm,wk,0)
 def ev(s):
  bm,bk,wm,wk,c=s
- m=bm.bit_count()-wm.bit_count()
- v=100*m+170*(bk.bit_count()-wk.bit_count())+100*m*(24-(bm|bk|wm|wk).bit_count())//96
+ v=100*(bm.bit_count()-wm.bit_count())+175*(bk.bit_count()-wk.bit_count())
  for r in range(8):
-  v+=AW[r]*(bm&ROW[r]).bit_count()-AW[7-r]*(wm&ROW[r]).bit_count()
- v+=8*((bm&15).bit_count()-(wm>>28).bit_count())+7*((bk&CEN).bit_count()-(wk&CEN).bit_count())
+  v+=W[r]*(bm&ROW[r]).bit_count()-W[7-r]*(wm&ROW[r]).bit_count()
+ v+=8*((bm&15).bit_count()-(wm&(15<<28)).bit_count())
+ v+=2*((bk&CEN).bit_count()-(wk&CEN).bit_count())
  return v if c==0 else -v
 class AB(Exception):pass
 N=0;LM=0
@@ -91,58 +85,54 @@ def S(s,d,a,b,tt,kl):
  e=tt.get(s);bm=e[3] if e else None
  if e and e[0]>=d:
   if e[1]==0:return e[2]
-  if e[1]<2:
+  if e[1]==1:
    if e[2]>a:a=e[2]
   elif e[2]<b:b=e[2]
   if a>=b:return e[2]
  ms=gen(s)
  if not ms:return -32000+d
  if d<=0 and not ms[0][2]:return ev(s)
+ if d<=-8:return ev(s)
  v=kl.get(d)
  ms.sort(key=lambda m:(m!=bm,-m[2].bit_count(),m!=v))
- best=-33000;fl=2;f=1
- for m in ms:
-  if f:x=-S(ap(s,m),d-1,-b,-a,tt,kl);f=0
-  else:
-   x=-S(ap(s,m),d-1,-a-1,-a,tt,kl)
-   if a<x<b:x=-S(ap(s,m),d-1,-b,-a,tt,kl)
-  if x>best:best=x;bm=m
+ best=-33000;fl=2
+ for mv in ms:
+  x=-S(ap(s,mv),d-1,-b,-a,tt,kl)
+  if x>best:best=x;bm=mv
   if x>a:
    a=x;fl=0
-   if a>=b:fl=1;kl[d]=m;break
+   if a>=b:fl=1;kl[d]=mv;break
  tt[s]=(d,fl,best,bm)
  return best
-def rt(s,ms,md,lm):
+def root(s,ms,md,lim):
  global N,LM
- N=0;LM=lm;best=ms[0];tt={};kl={}
+ N=0;LM=lim;best=ms[0];tt={};pr={}
  for d in range(1,md+1):
   try:
    bb=None;bv=-99999
-   for m in ms:
-    if bb is None:x=-S(ap(s,m),d-1,-99999,99999,tt,kl)
-    else:
-     x=-S(ap(s,m),d-1,-bv-1,-bv,tt,kl)
-     if x>bv:x=-S(ap(s,m),d-1,-99999,-bv,tt,kl)
-    if bb is None or x>bv:bv=x;bb=m
+   for mv in ms:
+    x=-S(ap(s,mv),d-1,-99999,(-bv if bb is not None else 99999),tt,pr)
+    if bb is None or x>bv:bv=x;bb=mv
    best=bb;ms.remove(bb);ms.insert(0,bb)
   except AB:break
  return best
-def pk(pos,lm,pl):
- s=st(pos);d={}
- for m in lm:
-  p=[N2I[m[i:i+2]] for i in range(0,len(m),2)];cp=0
+def pick(pos,lm,pl):
+ s=start(pos);d={}
+ for mv in lm:
+  p=[N2I[mv[i:i+2]] for i in range(0,len(mv),2)];cp=0
   for a,b in zip(p,p[1:]):
    if abs(a//4-b//4)==2:
     r=(a//4+b//4)//2;f=((a%4)*2+(a//4&1)+(b%4)*2+(b//4&1))//2
     cp|=1<<ix(f,r)
-  d[p[0],p[-1],cp]=m
- ms=list(d)
- return d[rt(s,ms,14,max(600,9000-100*pl))]
-def po(p,b):
- r=urllib.request.Request(U+p,json.dumps(b).encode(),{'content-type':'application/json'})
- return json.load(urllib.request.urlopen(r))
+  d[(p[0],p[-1],cp)]=mv
+ return d[root(s,list(d),12,max(1200,9000-60*pl))]
+def post(p,b):
+ q=urllib.request.Request(U+p,json.dumps(b).encode(),{'content-type':'application/json'})
+ return json.load(urllib.request.urlopen(q))
 while 1:
- g=po('/game',{})
+ g=post('/game',{})
  if g['status']=='done':break
  while g['status']=='your_move':
-  g=po('/move',{'game':g['game'],'move':pk(g['position'],g['legal_moves'],g['plies'])})
+  g=post('/move',{'game':g['game'],'move':pick(g['position'],g['legal_moves'],g['plies'])})
+ print("game",g.get('game'),g.get('outcome'),g.get('reason'),file=sys.stderr)
+print("done",g.get('wins'),g.get('draws'),g.get('losses'),file=sys.stderr)
